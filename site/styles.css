@@ -15,10 +15,21 @@ a { color: var(--accent); text-underline-offset: .2em; }
 button, input { font: inherit; }
 .wrap { max-width: 1152px; margin: auto; padding-inline: 28px; }
 .top { border-bottom: 1px solid var(--line); }
-.nav { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 70px; }
+.nav { display: flex; flex-wrap: wrap; padding-block: 12px; align-items: center; gap: 16px; min-height: 70px; }
 .brand { color: var(--ink); display: flex; align-items: center; gap: 12px; font-weight: 750; text-decoration: none; }
 .brand-mark { display: grid; place-items: center; width: 35px; height: 35px; background: var(--accent); color: #f5ffe8; border-radius: 9px; font: 700 22px Georgia, serif; }
-.repo { font-size: .9rem; }
+.repo { margin-left: auto; font-size: .9rem; }
+.languages { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 3px; }
+.languages button { font-size: .85rem; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
+.languages button[aria-pressed="true"] { background: var(--accent); color: white; }
+:lang(zh) h1 { letter-spacing: -.03em; line-height: 1.15; }
+@media (max-width: 620px) {
+  .nav { gap: 10px; }
+  .languages { margin-left: auto; }
+  .repo { order: 1; flex-basis: 100%; text-align: right; }
+  .brand { flex: 1; font-size: .9rem; gap: 7px; }
+  .brand-mark { flex-shrink: 0; }
+}
 .hero { padding: clamp(45px, 8vw, 92px) 0 40px; }
 h1 { font: 500 clamp(3rem, 7vw, 6rem)/.98 Georgia, serif; letter-spacing: -.06em; margin: 0 0 20px; color: var(--accent); }
 .hero p, .summary { color: var(--muted); }
