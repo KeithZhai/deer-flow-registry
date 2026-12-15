@@ -6,8 +6,8 @@ import json
 import re
 import subprocess
 import tomllib
-from urllib.request import urlopen
 from urllib.parse import quote, urlsplit
+from urllib.request import urlopen
 
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
@@ -77,7 +77,10 @@ def changed_ids(base):
         ["git", "diff", "--no-renames", "--diff-filter=AM", "--name-only", "-z",
          base, "HEAD", "--", "catalog/extensions/*.json"], cwd=ROOT, text=True,
     )
-    return {json.loads((ROOT / path).read_text())["id"] for path in paths.split("\0") if path}
+    return {
+        json.loads((ROOT / path).read_text())["id"]
+        for path in paths.split("\0") if path
+    }
 
 
 def main():
@@ -90,7 +93,7 @@ def main():
     args = parser.parse_args()
 
     version = args.host.removeprefix("v")
-    if version and not re.fullmatch(VERSION + "(?:-dev)?", version):
+    if args.host and not re.fullmatch(VERSION + "(?:-dev)?", version):
         parser.error("--host requires a DeerFlow version")
     selectors = [selector.strip() for selector in args.extension.split(",") if selector.strip()]
     if args.version and len(selectors) != 1:

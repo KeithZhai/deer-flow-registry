@@ -1,0 +1,72 @@
+name: Report extension compatibility
+
+on:
+  workflow_run:
+    workflows: [Released extension compatibility]
+    types: [completed]
+
+permissions:
+  actions: read
+  pull-requests: read
+  issues: write
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: compatibility-comment-${{ github.event.workflow_run.head_repository.id }}-${{ github.event.workflow_run.head_branch }}
+    steps:
+      # Use only GitHub's API. Never check out or run code from the PR here.
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const run = context.payload.workflow_run
+            const repo = context.repo
+            const source = run.head_repository
+            if (!source) return
+            const { data: pulls } = await github.rest.pulls.list({
+              ...repo, state: 'open', head: source.owner.login + ':' + run.head_branch
+            })
+            const pr = pulls.find(p => p.head.sha === run.head_sha && p.head.repo?.id === source.id)
+            if (!pr) return
+
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              ...repo, run_id: run.id, per_page: 100
+            })
+            const marker = '<!-- registry-compatibility -->'
+            const lines = [marker, '### Extension Compatibility Report', '',
+              '| Extension | PyPI | DeerFlow | Result |', '| --- | --- | --- | --- |']
+            const records = new Map()
+            for (const job of jobs) {
+              const match = /^([a-z0-9-]+)==([0-9][a-zA-Z0-9.+!-]*) on DeerFlow (\d+\.\d+\.\d+(?:-dev)?)$/.exec(job.name)
+              if (!match) continue
+              const [, pkg, version, host] = match
+              const test = job.steps?.find(step => step.name === 'Install the published wheel and run offline integration')
+              const passed = job.conclusion === 'success' && test?.conclusion === 'success'
+              const link = process.env.GITHUB_SERVER_URL + '/' + repo.owner + '/' + repo.repo + '/actions/runs/' + run.id + '/job/' + job.id
+              const status = passed ? '✅ Verified' : '❌ Failed'
+              lines.push('| ' + [pkg, version, host, '[' + status + '](' + link + ')'].join(' | ') + ' |')
+              if (passed) {
+                if (!records.has(pkg)) records.set(pkg, { [version]: { verified_hosts: [] } })
+                records.get(pkg)[version].verified_hosts.push({ version: host, ci_url: link })
+              }
+            }
+            if (lines.length === 5) lines.splice(3, 2, 'No integration results were available.')
+            lines.push('', '[Workflow run](' + run.html_url + ') · ' + run.conclusion)
+            for (const [pkg, compatibility] of records) {
+              const snippet = JSON.stringify({ compatibility }, null, 2)
+              if (lines.join('\n').length + snippet.length > 60000) break
+              lines.push('', '<details><summary>' + pkg + ' — verified hosts</summary>', '',
+                '```json', snippet, '```', '', '</details>')
+            }
+            const issue = { ...repo, issue_number: pr.number }
+            const comments = await github.paginate(github.rest.issues.listComments, { ...issue, per_page: 100 })
+            const existing = comments.find(c => c.user.login === 'github-actions[bot]' && c.body.startsWith(marker))
+            const body = lines.join('\n')
+            if (existing) {
+              await github.rest.issues.updateComment({ ...repo, comment_id: existing.id, body })
+            } else {
+              await github.rest.issues.createComment({ ...issue, body })
+            }
