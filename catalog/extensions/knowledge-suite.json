@@ -1,0 +1,23 @@
+{
+  "id": "deer-flow/deerflow-extension-knowledge-suite",
+  "kind": "extension",
+  "category": "knowledge",
+  "repository_url": "https://github.com/deer-flow/deerflow-extension-knowledge-suite",
+  "documentation": {
+    "manifest_path": "deerflow_extension_knowledge_suite/deerflow-extension.json"
+  },
+  "distribution": {
+    "type": "pypi",
+    "package": "deerflow-extension-knowledge-suite"
+  },
+  "support": {
+    "level": "community-listed",
+    "issue_url": "https://github.com/deer-flow/deerflow-extension-knowledge-suite/issues",
+    "maintainers": [
+      {
+        "type": "github-user",
+        "login": "rangeegnar"
+      }
+    ]
+  }
+}
