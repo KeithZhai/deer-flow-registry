@@ -104,6 +104,12 @@ jobs:
             mkdir "$stage"
             cp -R extension-source/tests "$stage/"
             cp extension-source/pyproject.toml "$stage/"
+            # Some suites validate the documented configuration and installer.
+            for file in README.md install.sh; do
+              if [ -f "extension-source/$file" ]; then
+                cp "extension-source/$file" "$stage/"
+              fi
+            done
             # Some tests inspect package files relative to the test checkout.
             # Expose the installed wheel files there without copying source.
             "$python" - "$stage" <<'PY'
@@ -133,3 +139,4 @@ jobs:
           fi
           echo "COMPATIBILITY_RESULT=$result"
           echo "$PACKAGE==$VERSION on DeerFlow $HOST_VERSION: **$result**" >> "$GITHUB_STEP_SUMMARY"
+          test "$result" = passed
