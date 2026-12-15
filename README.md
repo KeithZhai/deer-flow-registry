@@ -37,6 +37,20 @@ The default support level is `community-listed`. Registry maintainers can approv
   Supply `name`, `summary`, and `docs_url`. The entry links to the registered
   server and its documentation.
 
+For extensions with a manifest, the generated `catalog.json` keeps the registry
+`id` (for example, `deer-flow/deerflow-extension-agent-teams`) and adds two
+fields from `deerflow-extension.json`:
+
+- `namespace` copies the manifest ID (for example, `community.agent-teams`).
+  Match it against Gateway `GET /api/plugins` results, including documentation
+  IDs such as `catalog/weknora` for backend-only extensions. Only the Gateway
+  can confirm installation, enabled state and available pages.
+- `icon` is an optional icon name. Use a fallback for absent or unknown names.
+
+These fields are generated at build time. Omit them from registry submissions.
+Entries without manifests retain their existing shape. The build rejects duplicate
+namespaces so a client can associate each Gateway result with a single listing.
+
 PyPI releases are fetched during the build. The recommended release excludes
 prereleases and yanked files. Python and extension API requirements come from
 PyPI metadata. Add optional `compatibility` keyed by the published extension version.

@@ -46,6 +46,8 @@ def nonempty(value, label):
 
 
 def validate(entry, directory):
+    if "namespace" in entry or "icon" in entry:
+        raise ValueError("namespace and icon are generated from the extension manifest")
     kind, distribution_type = KINDS[directory]
     if entry["kind"] != kind or entry["distribution"]["type"] != distribution_type:
         raise ValueError("kind and distribution must match the catalog directory")
@@ -175,6 +177,16 @@ def enrich(entry):
     manifest_path = entry.get("documentation", {}).get("manifest_path")
     if manifest_path:
         manifest = fetch_json(f"https://raw.githubusercontent.com/{entry['id']}/main/{quote(manifest_path)}")
+        # Gateway discovery uses the documentation ID even for backend-only entries.
+        namespace = nonempty(manifest.get("id"), "manifest id")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", namespace):
+            raise ValueError(f"{entry['id']}: invalid manifest id")
+        entry["namespace"] = namespace
+        if "icon" in manifest:
+            icon = nonempty(manifest["icon"], "manifest icon")
+            if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", icon):
+                raise ValueError(f"{entry['id']}: invalid manifest icon")
+            entry["icon"] = icon
         locales = manifest["locales"]
         entry["locales"] = locales
         copy = locales.get("en-US") or next(iter(locales.values()))
@@ -184,6 +196,17 @@ def enrich(entry):
     if entry["kind"] == "extension":
         entry["latest_stable_release"] = extension_metadata(entry)
     return entry
+
+
+def check_namespaces(entries):
+    owners = {}
+    for entry in entries:
+        namespace = entry.get("namespace")
+        if namespace is None:
+            continue
+        if namespace in owners:
+            raise ValueError(f"duplicate namespace {namespace}: {owners[namespace]} and {entry['id']}")
+        owners[namespace] = entry["id"]
 
 
 def main():
@@ -197,6 +220,7 @@ def main():
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         entries = list(pool.map(enrich, entries))
+    check_namespaces(entries)
     entries.sort(key=lambda entry: entry["name"].casefold())
     output = ROOT / "dist"
     shutil.copytree(ROOT / "site", output, dirs_exist_ok=True)
