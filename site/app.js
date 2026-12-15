@@ -4,10 +4,69 @@ const query = document.querySelector("#query");
 const dialog = document.querySelector("#detail");
 const details = document.querySelector("#detail-content");
 const filters = document.querySelectorAll("[data-kind]");
-const kinds = { extension: "Extension", skill_pack: "Skill pack", mcp: "MCP" };
+const languages = document.querySelectorAll("[data-locale]");
+const preference = "deerflow-registry.locale";
 let entries = [];
 let selectedKind = "all";
-const locale = navigator.language.startsWith("zh") ? "zh-CN" : "en-US";
+let state = "loading";
+let locale = navigator.language?.startsWith("zh") ? "zh-CN" : "en-US";
+try {
+  const saved = localStorage.getItem(preference);
+  if (saved === "zh-CN" || saved === "en-US") locale = saved;
+} catch {
+  // Browser privacy settings can disable storage.
+}
+
+function t(en, zh) {
+  return locale === "zh-CN" ? zh : en;
+}
+
+function kindLabel(kind) {
+  return { extension: t("Extension", "扩展"), skill_pack: t("Skill pack", "技能包"), mcp: "MCP" }[kind];
+}
+
+function applyLanguage() {
+  document.documentElement.lang = locale;
+  document.title = t("DeerFlow Marketplace", "DeerFlow 扩展市场");
+  document.querySelector(".brand-name").textContent = document.title;
+  document.querySelector(".repo").textContent = t("GitHub repository ↗", "GitHub 仓库 ↗");
+  document.querySelector(".languages").setAttribute("aria-label", t("Language", "语言"));
+  for (const button of languages) {
+    button.setAttribute("aria-pressed", String(button.dataset.locale === locale));
+  }
+  const [first, second] = document.querySelectorAll("#page-title span");
+  first.textContent = t("Find an extension", "为 DeerFlow");
+  second.textContent = t("for DeerFlow.", "寻找扩展");
+  document.querySelector(".hero p").textContent = t(
+    "Explore extensions, Skill packs and MCP servers for your DeerFlow deployment.",
+    "探索适用于 DeerFlow 的扩展、技能包和 MCP 服务器。"
+  );
+  document.querySelector(".listing").setAttribute("aria-label", t("Catalog", "目录"));
+  document.querySelector(".filters").setAttribute("aria-label", t("Filter by type", "按类型筛选"));
+  const labels = { all: t("All", "全部"), extension: t("Extensions", "扩展"), skill_pack: t("Skills", "技能包"), mcp: "MCP" };
+  for (const button of filters) button.textContent = labels[button.dataset.kind];
+  document.querySelector(".search span").textContent = t("Search the catalog", "搜索目录");
+  query.placeholder = t("Search extensions, Skills, MCP…", "搜索扩展、技能包、MCP…");
+  document.querySelector(".footer a:first-child").textContent = t("Catalog JSON", "目录 JSON");
+  document.querySelector(".footer a:last-child").textContent = t("Submit an entry ↗", "提交收录申请 ↗");
+  const close = document.querySelector(".close");
+  close.title = t("Close details", "关闭详情");
+  close.setAttribute("aria-label", close.title);
+  render();
+  if (dialog.open) syncDetail();
+}
+
+for (const button of languages) {
+  button.addEventListener("click", () => {
+    locale = button.dataset.locale;
+    try {
+      localStorage.setItem(preference, locale);
+    } catch {
+      // Keep the selected language for this page.
+    }
+    applyLanguage();
+  });
+}
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -17,7 +76,7 @@ function element(tag, text, className) {
 }
 
 function copyFor(entry) {
-  return entry.locales?.[locale] ?? { title: entry.name, description: entry.summary };
+  return entry.locales?.[locale] ?? entry.locales?.["en-US"] ?? { title: entry.name, description: entry.summary };
 }
 
 function link(label, address) {
@@ -65,19 +124,27 @@ function entryURL(entry) {
 }
 
 function render() {
+  if (state !== "ready") {
+    summary.textContent = state === "loading"
+      ? t("Loading the catalog…", "正在加载目录…")
+      : t("The catalog is unavailable. Please try again later.", "暂时无法加载目录，请稍后重试。");
+    return;
+  }
   const words = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matching = entries.filter(entry => {
-    const copy = copyFor(entry);
-    const searchable = [entry.id, entry.name, entry.summary, entry.category, copy.title, copy.description].join(" ").toLowerCase();
+    const translations = Object.values(entry.locales ?? {}).flatMap(copy => [copy.title, copy.description]);
+    const searchable = [entry.id, entry.name, entry.summary, entry.category, ...translations].join(" ").toLowerCase();
     return (selectedKind === "all" || entry.kind === selectedKind) && words.every(term => searchable.includes(term));
   });
-  summary.textContent = matching.length ? `${matching.length} ${matching.length === 1 ? "entry" : "entries"}` : "No matching entries.";
+  summary.textContent = matching.length
+    ? t(`${matching.length} ${matching.length === 1 ? "entry" : "entries"}`, `共 ${matching.length} 项`)
+    : t("No matching entries.", "没有匹配的条目。");
   grid.replaceChildren(...matching.map(entry => {
     const button = element("a", "", "card");
     button.href = entryURL(entry).href;
     const copy = copyFor(entry);
     const badges = element("div", "", "badges");
-    badges.append(element("span", kinds[entry.kind], "chip"));
+    badges.append(element("span", kindLabel(entry.kind), "chip"));
     const badge = supportBadge(entry);
     if (badge) badges.append(element("span", badge, "chip support-chip"));
     button.append(badges, element("h2", copy.title), element("p", copy.description));
@@ -105,43 +172,43 @@ function showDetail(entry) {
   const heading = element("h2", copy.title);
   heading.id = "detail-title";
   const badge = supportBadge(entry);
-  details.replaceChildren(element("span", kinds[entry.kind], "chip"), heading, element("p", copy.description));
-  const support = entry.support.level === "deerflow-community" ? "DeerFlow community support" : "Community listing";
+  details.replaceChildren(element("span", kindLabel(entry.kind), "chip"), heading, element("p", copy.description));
+  const support = t("Community listing", "社区收录");
   details.append(element("p", badge ?? support));
   for (const owner of entry.support.maintainers ?? []) {
     const name = owner.type === "github-user" ? owner.login : `${owner.organization}/${owner.slug}`;
-    details.append(element("p", `Maintainer: ${name}`));
+    details.append(element("p", `${t("Maintainer:", "维护者")} ${name}`));
   }
   if (copy.usage?.length) {
     const list = element("ul");
     for (const step of copy.usage) list.append(element("li", `${step.title} — ${step.description}`));
-    details.append(element("h3", "How to use it"), list);
+    details.append(element("h3", t("How to use it", "使用方法")), list);
   }
 
   const release = entry.latest_stable_release;
   if (release) {
-    details.append(element("h3", `Latest stable release · ${release.version}`));
+    details.append(element("h3", `${t("Latest stable release", "最新稳定版")} · ${release.version}`));
     if (release.requires_python) details.append(element("p", `Python ${release.requires_python}`));
     const compatibility = release.compatibility;
     if (compatibility?.requires_deerflow) {
-      details.append(element("p", `Declared DeerFlow compatibility: ${compatibility.requires_deerflow}`));
+      details.append(element("p", `${t("Declared DeerFlow compatibility:", "声明兼容的 DeerFlow 版本")} ${compatibility.requires_deerflow}`));
     }
     for (const host of compatibility?.verified_hosts ?? []) {
       const paragraph = element("p", `DeerFlow ${host.version}`);
-      paragraph.append(verifiedIcon(), document.createTextNode(" · "), link("CI result ↗", host.ci_url));
+      paragraph.append(verifiedIcon(), document.createTextNode(" · "), link(t("CI result ↗", "CI 结果 ↗"), host.ci_url));
       if (host.version.endsWith("-dev")) {
         paragraph.append(document.createTextNode(locale === "zh-CN" ? " · 仅验证 CI 使用的开发快照" : " · Verified for the development snapshot used by CI"));
       }
       details.append(paragraph);
     }
-    if (release.requires_extension_api) details.append(element("p", `Extension API ${release.requires_extension_api}`));
-    details.append(element("p", "From the root of your DeerFlow checkout:"));
+    if (release.requires_extension_api) details.append(element("p", `${t("Extension API", "扩展 API")} ${release.requires_extension_api}`));
+    details.append(element("p", t("From the root of your DeerFlow checkout:", "在 DeerFlow 仓库根目录运行")));
     details.append(element("pre", `make extension-install SOURCE="${entry.distribution.package}==${release.version}"`));
   }
   const links = element("div", "", "detail-links");
   const serverId = entry.distribution.server_id;
   const server = serverId ? `https://registry.modelcontextprotocol.io/v0.1/servers/${encodeURIComponent(serverId)}/versions/${encodeURIComponent(entry.distribution.version)}` : null;
-  for (const node of [link("Documentation ↗", entry.docs_url), link("Source ↗", entry.repository_url), link("PyPI ↗", release?.url), link("MCP Registry ↗", server), link("Report an issue ↗", entry.support.issue_url)]) {
+  for (const node of [link(t("Documentation ↗", "文档 ↗"), entry.docs_url), link(t("Source ↗", "源码 ↗"), entry.repository_url), link("PyPI ↗", release?.url), link(t("MCP Registry ↗", "MCP 注册表 ↗"), server), link(t("Report an issue ↗", "反馈问题 ↗"), entry.support.issue_url)]) {
     if (node) links.append(node);
   }
   details.append(links);
@@ -170,14 +237,18 @@ for (const button of filters) {
   });
 }
 
+applyLanguage();
+
 try {
   const response = await fetch("./catalog.json");
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const catalog = await response.json();
   entries = catalog.entries;
+  state = "ready";
   render();
   syncDetail();
 } catch (error) {
-  summary.textContent = "The catalog is unavailable. Please try again later.";
+  state = "error";
+  render();
   console.error(error);
 }
