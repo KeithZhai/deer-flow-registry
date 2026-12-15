@@ -1,12 +1,14 @@
 name: Released extension compatibility
 
 on:
+  pull_request:
+    paths: ['catalog/extensions/*.json']
   workflow_dispatch:
     inputs:
       host_version:
-        description: DeerFlow release or development version
+        description: DeerFlow version (empty discovers latest stable and development)
         type: string
-        required: true
+        required: false
       host_commit:
         description: Full upstream commit for a development version only
         type: string
@@ -22,49 +24,53 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      host_ref: ${{ steps.plan.outputs.host_ref }}
-      host_version: ${{ steps.plan.outputs.host_version }}
+      empty: ${{ steps.plan.outputs.empty }}
       matrix: ${{ steps.plan.outputs.matrix }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - id: plan
         env:
+          BASE: ${{ github.event.pull_request.base.sha }}
           HOST_VERSION: ${{ inputs.host_version }}
           HOST_COMMIT: ${{ inputs.host_commit }}
           EXTENSION: ${{ inputs.extension }}
           PACKAGE_VERSION: ${{ inputs.package_version }}
         run: |
-          python scripts/plan_compatibility.py --host "$HOST_VERSION" --host-commit "$HOST_COMMIT" --extension "$EXTENSION" --version "$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
+          python scripts/plan_compatibility.py --base "$BASE" --host "$HOST_VERSION" --host-commit "$HOST_COMMIT" --extension "$EXTENSION" --version "$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
 
   integration:
     needs: matrix
-    name: ${{ matrix.package }} on DeerFlow ${{ needs.matrix.outputs.host_version }}
+    if: needs.matrix.outputs.empty != 'true'
+    name: ${{ matrix.package }}==${{ matrix.version }} on DeerFlow ${{ matrix.host_version }}
+    continue-on-error: ${{ (github.event_name == 'pull_request' || inputs.host_version == '') && !matrix.required }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     env:
-      HOST_VERSION: ${{ needs.matrix.outputs.host_version }}
+      HOST_VERSION: ${{ matrix.host_version }}
       PACKAGE: ${{ matrix.package }}
       VERSION: ${{ matrix.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: bytedance/deer-flow
-          ref: ${{ needs.matrix.outputs.host_ref }}
+          ref: ${{ matrix.host_ref }}
           path: host
           persist-credentials: false
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -140,3 +146,32 @@ jobs:
           echo "COMPATIBILITY_RESULT=$result"
           echo "$PACKAGE==$VERSION on DeerFlow $HOST_VERSION: **$result**" >> "$GITHUB_STEP_SUMMARY"
           test "$result" = passed
+
+  verdict:
+    if: always() && !cancelled() && needs.matrix.outputs.empty != 'true'
+    needs: [matrix, integration]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          MATRIX: ${{ needs.matrix.outputs.matrix }}
+        with:
+          script: |
+            const expected = JSON.parse(process.env.MATRIX).include
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              ...context.repo, run_id: context.runId, per_page: 100
+            })
+            const passed = new Set()
+            for (const row of expected) {
+              const name = row.package + '==' + row.version + ' on DeerFlow ' + row.host_version
+              const job = jobs.find(job => job.name === name)
+              const test = job?.steps.find(step => step.name === 'Install the published wheel and run offline integration')
+              if (test?.conclusion === 'success' && job.conclusion === 'success') {
+                passed.add(row.repository)
+              } else if (row.required) {
+                core.setFailed('Claimed compatibility failed for ' + name)
+              }
+            }
+            for (const row of expected) {
+              if (!passed.has(row.repository)) core.setFailed('No verified host for ' + row.package)
+            }

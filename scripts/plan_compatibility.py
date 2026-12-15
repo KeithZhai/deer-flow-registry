@@ -4,11 +4,15 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import re
+import subprocess
+import tomllib
 from urllib.parse import quote, urlsplit
+from urllib.request import urlopen
 
+from packaging.specifiers import SpecifierSet
 from packaging.version import Version
 
-from build import fetch_json, read_entries, stable_release
+from build import ROOT, fetch_json, read_entries, stable_release
 
 
 def select_entries(entries, selector):
@@ -46,25 +50,70 @@ def matrix_entry(entry, requested_version):
     }
 
 
+UPSTREAM = "https://api.github.com/repos/bytedance/deer-flow"
+VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
+
+
+def discover_hosts():
+    release = fetch_json(f"{UPSTREAM}/releases/latest")
+    tag = release["tag_name"]
+    if release["draft"] or release["prerelease"] or not re.fullmatch("v" + VERSION, tag):
+        raise ValueError(f"Unexpected latest release: {tag}")
+    stable = fetch_json(f"{UPSTREAM}/commits/{tag}")["sha"]
+    hosts = [{"host_version": tag[1:], "host_ref": stable}]
+    commit = fetch_json(f"{UPSTREAM}/commits/main")["sha"]
+    url = f"https://raw.githubusercontent.com/bytedance/deer-flow/{commit}/backend/pyproject.toml"
+    with urlopen(url, timeout=25) as response:
+        version = tomllib.load(response)["project"]["version"]
+    if re.fullmatch(VERSION + "-dev", version):
+        hosts.append({"host_version": version, "host_ref": commit})
+    elif not re.fullmatch(VERSION, version):
+        raise ValueError(f"Unexpected main version: {version}")
+    return hosts
+
+
+def changed_ids(base):
+    paths = subprocess.check_output(
+        ["git", "diff", "--no-renames", "--diff-filter=AM", "--name-only", "-z",
+         base, "HEAD", "--", "catalog/extensions/*.json"], cwd=ROOT, text=True,
+    )
+    return {
+        json.loads((ROOT / path).read_text())["id"]
+        for path in paths.split("\0") if path
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host", required=True)
+    parser.add_argument("--host", default="")
+    parser.add_argument("--base", default="")
     parser.add_argument("--extension", default="")
     parser.add_argument("--host-commit", default="")
     parser.add_argument("--version", default="")
     args = parser.parse_args()
 
     version = args.host.removeprefix("v")
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-dev)?", version):
+    if args.host and not re.fullmatch(VERSION + "(?:-dev)?", version):
         parser.error("--host requires a DeerFlow version")
     selectors = [selector.strip() for selector in args.extension.split(",") if selector.strip()]
     if args.version and len(selectors) != 1:
         parser.error("--version requires exactly one extension")
     requested_version = str(Version(args.version)) if args.version else ""
-    if version.endswith("-dev"):
+    entries = read_entries()
+    if args.base:
+        changed = changed_ids(args.base)
+        entries = [entry for entry in entries if entry["id"] in changed]
+        if not entries:
+            print("empty=true")
+            return
+    if not version:
+        if args.host_commit:
+            parser.error("--host-commit requires --host")
+        hosts = discover_hosts()
+    elif version.endswith("-dev"):
         if not re.fullmatch(r"[0-9a-f]{40}", args.host_commit):
             parser.error("development versions require a full host commit")
-        host_ref = args.host_commit
+        hosts = [{"host_version": version, "host_ref": args.host_commit}]
     else:
         if args.host_commit:
             parser.error("--host-commit is only for development versions")
@@ -73,7 +122,8 @@ def main():
         if release["prerelease"] or release["draft"] or release["tag_name"] != host_ref:
             parser.error("--host requires a formal DeerFlow release")
 
-    entries = read_entries()
+        hosts = [{"host_version": version, "host_ref": host_ref}]
+
     if selectors:
         matches = (select_entries(entries, selector)[0] for selector in selectors)
         entries = list({entry["id"]: entry for entry in matches}.values())
@@ -81,9 +131,16 @@ def main():
         entries = select_entries(entries, "")
     with ThreadPoolExecutor(max_workers=6) as pool:
         matrix = list(pool.map(lambda entry: matrix_entry(entry, requested_version), entries))
-    print(f"host_ref={host_ref}")
-    print(f"host_version={version}")
-    print("matrix=" + json.dumps({"include": matrix}, separators=(",", ":")))
+    include = []
+    for entry, wheel in zip(entries, matrix, strict=True):
+        record = entry.get("compatibility", {}).get(wheel["version"], {})
+        claimed = {item["version"] for item in record.get("verified_hosts", [])}
+        for host in hosts:
+            required = host["host_version"] in claimed
+            if "requires_deerflow" in record:
+                required |= SpecifierSet(record["requires_deerflow"]).contains(host["host_version"], prereleases=True)
+            include.append({**wheel, **host, "required": required})
+    print("matrix=" + json.dumps({"include": include}, separators=(",", ":")))
 
 
 if __name__ == "__main__":

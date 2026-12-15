@@ -59,3 +59,21 @@ package name or registry ID and optionally give an exact published version. Use 
 The workflow installs the published wheel, pins the host libraries and runs
 its GitHub release tag's offline Python tests. Use the individual passing job
 URL to record compatibility for that exact extension version.
+
+### Automatic compatibility reports
+
+Pull requests test added and modified extension records against the latest
+published DeerFlow release and the current main snapshot when its version
+ends in `-dev`. Discovery pins both commits for the run. Each package needs
+at least one passing host. A failed check on a tested host covered by its
+declared range or verified list also fails the verdict. Deletions need no tests.
+Leave the manual host version blank to use the same discovery.
+
+A separate default-branch workflow reads GitHub job and step results and
+updates one PR comment with links and JSON for the successful hosts.
+For a successful same-repository PR targeting the default branch, it adds
+missing verified hosts to the changed extension JSON files in a single commit.
+Existing evidence, other package versions and declared ranges are preserved.
+The commit requires the tested head SHA. For forks or blocked writes, use the
+suggested records in the comment. Failed tests never count as verification.
+The reporting job has no checkout and never executes extension code.
