@@ -71,6 +71,9 @@ Leave the manual host version blank to use the same discovery.
 
 A separate default-branch workflow reads GitHub job and step results and
 updates one PR comment with links and JSON for the successful hosts.
-Merge the suggested hosts into the corresponding release record, preserving
-other versions and declared ranges. Failed tests never count as verification.
+For a successful same-repository PR targeting the default branch, it adds
+missing verified hosts to the changed extension JSON files in a single commit.
+Existing evidence, other package versions and declared ranges are preserved.
+The commit requires the tested head SHA. For forks or blocked writes, use the
+suggested records in the comment. Failed tests never count as verification.
 The reporting job has no checkout and never executes extension code.
