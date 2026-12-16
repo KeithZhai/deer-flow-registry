@@ -28,6 +28,10 @@ the entry before listing their GitHub user or team in `support.maintainers`.
 The default support level is `community-listed`. Registry maintainers can approve
 `deerflow-community` when ongoing support and validation are agreed.
 
+Marketplace cards and details show the GitHub owner from `repository_url`,
+or the hostname for other hosts. Hosting and maintenance are separate.
+Only `deerflow-community` entries receive the community maintenance badge.
+
 - **Extensions:** Use `distribution.type: pypi` and the exact PyPI package name.
   Supply `documentation.manifest_path` for package-owned localized copy, or
   provide `name`, `summary`, and `docs_url` directly.
