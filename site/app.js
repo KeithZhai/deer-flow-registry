@@ -88,17 +88,25 @@ function link(label, address) {
   return node;
 }
 
-function hostedByDeerFlow(entry) {
+function hostingBadge(entry) {
   const url = new URL(entry.repository_url);
-  return url.hostname === "github.com" && url.pathname.startsWith("/deer-flow/");
+  const owner = url.hostname === "github.com"
+    ? url.pathname.match(/^\/([a-zA-Z0-9-]+)\/[^/]+/)?.[1]
+    : undefined;
+  if (owner?.toLowerCase() === "deer-flow") {
+    return t("Hosted by deer-flow", "DeerFlow 组织托管");
+  }
+  return t("Third-party hosting", "第三方托管") + " · " + (owner ?? url.hostname);
 }
 
-function supportBadge(entry) {
+function listingBadges(entry) {
+  const badges = element("div", "", "badges");
+  badges.append(element("span", kindLabel(entry.kind), "chip"));
+  badges.append(element("span", hostingBadge(entry), "chip support-chip"));
   if (entry.support.level === "deerflow-community") {
-    return locale === "zh-CN" ? "DeerFlow 社区维护" : "DeerFlow community maintained";
+    badges.append(element("span", t("DeerFlow community maintained", "DeerFlow 社区维护"), "chip support-chip"));
   }
-  if (hostedByDeerFlow(entry)) return locale === "zh-CN" ? "DeerFlow 组织托管" : "Hosted by deer-flow";
-  return null;
+  return badges;
 }
 
 function compatibilityLabel(compatibility) {
@@ -143,11 +151,7 @@ function render() {
     const button = element("a", "", "card");
     button.href = entryURL(entry).href;
     const copy = copyFor(entry);
-    const badges = element("div", "", "badges");
-    badges.append(element("span", kindLabel(entry.kind), "chip"));
-    const badge = supportBadge(entry);
-    if (badge) badges.append(element("span", badge, "chip support-chip"));
-    button.append(badges, element("h2", copy.title), element("p", copy.description));
+    button.append(listingBadges(entry), element("h2", copy.title), element("p", copy.description));
     const release = entry.latest_stable_release;
     if (release) {
       const compatibility = compatibilityLabel(release.compatibility);
@@ -171,10 +175,7 @@ function showDetail(entry) {
   const copy = copyFor(entry);
   const heading = element("h2", copy.title);
   heading.id = "detail-title";
-  const badge = supportBadge(entry);
-  details.replaceChildren(element("span", kindLabel(entry.kind), "chip"), heading, element("p", copy.description));
-  const support = t("Community listing", "社区收录");
-  details.append(element("p", badge ?? support));
+  details.replaceChildren(listingBadges(entry), heading, element("p", copy.description));
   for (const owner of entry.support.maintainers ?? []) {
     const name = owner.type === "github-user" ? owner.login : `${owner.organization}/${owner.slug}`;
     details.append(element("p", `${t("Maintainer:", "维护者")} ${name}`));
