@@ -113,3 +113,14 @@ required flag, job URL and status (`passed`, `failed`, `setup_failed` or
 it to the host. An optional failure can coexist with a passing verdict when
 the extension passes on another host. The monitor does not modify listings
 or open upstream issues.
+
+### Public compatibility report
+
+The [compatibility report](https://deer-flow.github.io/deer-flow-registry/compat-status.json)
+is refreshed with each Pages deployment, including the daily build at 03:24 UTC.
+It uses the latest full scheduled or manual run on main, including failed verdicts.
+PR results and targeted reruns stay out of this feed. Check `generated_at` for
+freshness and `run_id` for provenance. A failed job alone does not establish a host regression.
+
+For a local preview, run `GITHUB_REPOSITORY=deer-flow/deer-flow-registry python scripts/publish_status.py`
+after building the catalog. The footer link is hidden without a report.
