@@ -95,3 +95,21 @@ Existing evidence, other package versions and declared ranges are preserved.
 The commit requires the tested head SHA. For forks or blocked writes, use the
 suggested records in the comment. Failed tests never count as verification.
 The reporting job has no checkout and never executes extension code.
+
+### Daily compatibility monitor
+
+[Released extension compatibility](https://github.com/deer-flow/deer-flow-registry/actions/workflows/released-extension-compatibility.yml)
+runs daily at 01:37 UTC. Use **Run workflow** on main with all fields blank
+to run the same full check on demand. Each run resolves the latest stable
+PyPI wheel for every listed extension and tests it against the latest formal
+DeerFlow release and the current main commit. Identical host commits run once.
+The tests come from the extension's matching release tag.
+
+Open the run summary for individual job links. The verdict job uploads
+`compat-status.json` for 30 days on scheduled and manual runs, including
+failed verdicts. Each result records the package version, host revision,
+required flag, job URL and status (`passed`, `failed`, `setup_failed` or
+`missing`). A failed install or test needs investigation before attributing
+it to the host. An optional failure can coexist with a passing verdict when
+the extension passes on another host. The monitor does not modify listings
+or open upstream issues.

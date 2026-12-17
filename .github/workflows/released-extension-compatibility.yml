@@ -1,6 +1,8 @@
 name: Released extension compatibility
 
 on:
+  schedule:
+    - cron: '37 1 * * *'
   pull_request:
     paths: ['catalog/extensions/*.json']
   workflow_dispatch:
@@ -55,12 +57,13 @@ jobs:
   integration:
     needs: matrix
     if: needs.matrix.outputs.empty != 'true'
-    name: ${{ matrix.package }}==${{ matrix.version }} on DeerFlow ${{ matrix.host_version }}
+    name: ${{ matrix.package }}==${{ matrix.version }} on DeerFlow ${{ matrix.host_version }}${{ matrix.suffix }}
     continue-on-error: ${{ (github.event_name == 'pull_request' || inputs.host_version == '') && !matrix.required }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
+      max-parallel: 8
       matrix: ${{ fromJSON(needs.matrix.outputs.matrix) }}
     env:
       HOST_VERSION: ${{ matrix.host_version }}
@@ -162,11 +165,22 @@ jobs:
               ...context.repo, run_id: context.runId, per_page: 100
             })
             const passed = new Set()
+            const results = []
+            const summary = core.summary.addHeading('Published extension compatibility')
+            const table = [['Package', 'Host', 'Commit', 'Required', 'Result']]
             for (const row of expected) {
-              const name = row.package + '==' + row.version + ' on DeerFlow ' + row.host_version
+              const name = row.package + '==' + row.version + ' on DeerFlow ' + row.host_version + (row.suffix || '')
               const job = jobs.find(job => job.name === name)
               const test = job?.steps.find(step => step.name === 'Install the published wheel and run offline integration')
-              if (test?.conclusion === 'success' && job.conclusion === 'success') {
+              const status = !job ? 'missing' :
+                !test || test.conclusion === 'skipped' ? 'setup_failed' :
+                test.conclusion === 'success' && job.conclusion === 'success' ? 'passed' : 'failed'
+              const ci_url = job?.html_url || null
+              results.push({ ...row, status, ci_url })
+              table.push([row.package + '==' + row.version, row.host_version + (row.suffix || ''),
+                row.host_ref.slice(0, 12), row.required ? 'yes' : 'no',
+                ci_url ? '<a href="' + ci_url + '">' + status + '</a>' : status])
+              if (status === 'passed') {
                 passed.add(row.repository)
               } else if (row.required) {
                 core.setFailed('Claimed compatibility failed for ' + name)
@@ -175,3 +189,17 @@ jobs:
             for (const row of expected) {
               if (!passed.has(row.repository)) core.setFailed('No verified host for ' + row.package)
             }
+            const count = results.filter(row => row.status === 'passed').length
+            await summary.addRaw(count + ' of ' + results.length + ' combinations passed.').addTable(table).write()
+            require('node:fs').writeFileSync('compat-status.json', JSON.stringify({
+              schema_version: 1, generated_at: new Date().toISOString(),
+              run_id: context.runId, run_attempt: Number(process.env.GITHUB_RUN_ATTEMPT), results
+            }, null, 2))
+      - name: Save compatibility report
+        if: always() && !cancelled() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compat-status-${{ github.run_attempt }}
+          path: compat-status.json
+          if-no-files-found: error
+          retention-days: 30
