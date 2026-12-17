@@ -1,0 +1,23 @@
+{
+  "id": "deer-flow/deerflow-extension-tinyfish",
+  "kind": "extension",
+  "category": "other",
+  "repository_url": "https://github.com/deer-flow/deerflow-extension-tinyfish",
+  "name": "TinyFish web tools",
+  "summary": "web_search and web_fetch tools backed by TinyFish Search and TinyFish Fetch, selected with use: in config.yaml.",
+  "docs_url": "https://github.com/deer-flow/deerflow-extension-tinyfish#readme",
+  "distribution": {
+    "type": "pypi",
+    "package": "deerflow-extension-tinyfish"
+  },
+  "support": {
+    "level": "community-listed",
+    "issue_url": "https://github.com/deer-flow/deerflow-extension-tinyfish/issues",
+    "maintainers": [
+      {
+        "type": "github-user",
+        "login": "KeithZhai"
+      }
+    ]
+  }
+}
