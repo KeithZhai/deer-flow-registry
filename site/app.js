@@ -48,6 +48,7 @@ function applyLanguage() {
   document.querySelector(".search span").textContent = t("Search the catalog", "搜索目录");
   query.placeholder = t("Search extensions, Skills, MCP…", "搜索扩展、技能包、MCP…");
   document.querySelector(".footer a:first-child").textContent = t("Catalog JSON", "目录 JSON");
+  document.querySelector(".compat-status").textContent = t("Compatibility report (JSON)", "兼容性报告（JSON）");
   document.querySelector(".footer a:last-child").textContent = t("Submit an entry ↗", "提交收录申请 ↗");
   const close = document.querySelector(".close");
   close.title = t("Close details", "关闭详情");

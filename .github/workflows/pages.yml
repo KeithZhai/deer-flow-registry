@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   build:
@@ -26,6 +27,11 @@ jobs:
       - run: python -m unittest discover -s scripts
       - run: python scripts/build.py --validate
       - run: python scripts/build.py
+      - name: Include the latest full compatibility report
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/publish_status.py
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

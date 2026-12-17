@@ -158,6 +158,7 @@ jobs:
       - uses: actions/github-script@v8
         env:
           MATRIX: ${{ needs.matrix.outputs.matrix }}
+          FULL_RUN: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.host_version && !inputs.extension && !inputs.package_version && !inputs.host_commit) }}
         with:
           script: |
             const expected = JSON.parse(process.env.MATRIX).include
@@ -192,6 +193,7 @@ jobs:
             const count = results.filter(row => row.status === 'passed').length
             await summary.addRaw(count + ' of ' + results.length + ' combinations passed.').addTable(table).write()
             require('node:fs').writeFileSync('compat-status.json', JSON.stringify({
+              full_run: process.env.FULL_RUN === 'true',
               schema_version: 1, generated_at: new Date().toISOString(),
               run_id: context.runId, run_attempt: Number(process.env.GITHUB_RUN_ATTEMPT), results
             }, null, 2))
