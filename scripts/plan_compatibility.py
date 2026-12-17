@@ -54,7 +54,7 @@ UPSTREAM = "https://api.github.com/repos/bytedance/deer-flow"
 VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
 
 
-def discover_hosts():
+def discover_hosts(*, monitor=False):
     release = fetch_json(f"{UPSTREAM}/releases/latest")
     tag = release["tag_name"]
     if release["draft"] or release["prerelease"] or not re.fullmatch("v" + VERSION, tag):
@@ -65,10 +65,13 @@ def discover_hosts():
     url = f"https://raw.githubusercontent.com/bytedance/deer-flow/{commit}/backend/pyproject.toml"
     with urlopen(url, timeout=25) as response:
         version = tomllib.load(response)["project"]["version"]
-    if re.fullmatch(VERSION + "-dev", version):
-        hosts.append({"host_version": version, "host_ref": commit})
-    elif not re.fullmatch(VERSION, version):
+    if not re.fullmatch(VERSION + "(?:-dev)?", version):
         raise ValueError(f"Unexpected main version: {version}")
+    if version.endswith("-dev") or (monitor and commit != stable):
+        main = {"host_version": version, "host_ref": commit}
+        if version == tag[1:]:
+            main["suffix"] = " (main)"
+        hosts.append(main)
     return hosts
 
 
@@ -109,7 +112,7 @@ def main():
     if not version:
         if args.host_commit:
             parser.error("--host-commit requires --host")
-        hosts = discover_hosts()
+        hosts = discover_hosts(monitor=not args.base)
     elif version.endswith("-dev"):
         if not re.fullmatch(r"[0-9a-f]{40}", args.host_commit):
             parser.error("development versions require a full host commit")
